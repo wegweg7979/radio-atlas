@@ -330,3 +330,9 @@ python3 tests/headless.test.py
 python3 tests/audio-output.test.py --require-dependencies
 qmllint -I /usr/share/omarchy/shell shell.qml Globe.qml RadioAtlas.qml
 ```
+
+Run the suite with a short `TMPDIR` (the default `/tmp`): the player fixtures bind
+unix sockets inside their temporary directory, and a deep scratch path fails with
+`AF_UNIX path too long`. Qt 6 logs `console.log` at debug level, so the native
+helper tests only see their results when `QT_FORCE_STDERR_LOGGING=1` and
+`QT_LOGGING_RULES` enable `qml.debug` — `tests/run` sets both itself.

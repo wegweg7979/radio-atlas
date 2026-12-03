@@ -3,6 +3,12 @@ set -euo pipefail
 
 project_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
+# The native helper tests read their results from QML console calls, and Qt 6
+# logs console.log at debug level: without these the log category is filtered
+# and every one of those tests looks like a helper that never ran.
+export QT_FORCE_STDERR_LOGGING=1
+export QT_LOGGING_RULES="${QT_LOGGING_RULES:+$QT_LOGGING_RULES;}qml.debug=true"
+
 assert_no_match() {
   local status=0
   # Only rg's no-match status is success; search errors must fail too.

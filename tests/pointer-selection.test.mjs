@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { linkShellUi } from "./shell-fixture.mjs"
+import { qmlTestRunner } from "./qml-runner.mjs"
 
 const source = fs.readFileSync(new URL("../RadioAtlas.qml", import.meta.url), "utf8")
 const declaration = /\bListView\s*\{\s*id\s*:\s*stationList\b/.exec(source)
@@ -223,7 +224,7 @@ TestCase {
   }
 }
 `)
-  const result = spawnSync("/usr/lib/qt6/bin/qmltestrunner",
+  const result = spawnSync(qmlTestRunner(),
     ["-platform", "offscreen", "-import", directory, "-input", directory], {
       env: { ...process.env, QT_QUICK_BACKEND: "software",
         QT_NO_XDG_DESKTOP_PORTAL: "1", QT_QPA_PLATFORMTHEME: "" },

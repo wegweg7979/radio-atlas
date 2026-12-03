@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { linkShellUi } from "./shell-fixture.mjs"
+import { qmlTestRunner } from "./qml-runner.mjs"
 
 const source = fs.readFileSync(new URL("../RadioAtlas.qml", import.meta.url), "utf8")
 const controls = source.match(/          Rectangle \{\n            id: zoomControls\n[\s\S]*?\n          \}/)?.[0]
@@ -164,9 +165,7 @@ TestCase {
   }
 }
 `)
-  const runner = process.env.QMLTESTRUNNER
-    || (fs.existsSync("/usr/lib/qt6/bin/qmltestrunner")
-      ? "/usr/lib/qt6/bin/qmltestrunner" : "qmltestrunner")
+  const runner = qmlTestRunner()
   const result = spawnSync(runner,
     ["-platform", "offscreen", "-import", directory, "-input", directory], {
       env: { ...process.env, QT_QUICK_BACKEND: "software",

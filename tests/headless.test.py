@@ -69,7 +69,12 @@ exit 1
 ''')
     environment = {**os.environ, 'RADIO_ATLAS_TEST_PORTAL_MARKER': str(marker),
                    'XDG_CURRENT_DESKTOP': 'Hyprland', 'QT_QPA_PLATFORMTHEME': 'gtk3',
-                   'QT_NO_XDG_DESKTOP_PORTAL': '0'}
+                   'QT_NO_XDG_DESKTOP_PORTAL': '0',
+                   # Qt 6 logs console.log at debug level; the native helper
+                   # tests read their results from it.
+                   'QT_FORCE_STDERR_LOGGING': '1',
+                   'QT_LOGGING_RULES': (os.environ.get('QT_LOGGING_RULES', '') + ';'
+                                        'qml.debug=true').lstrip(';')}
     bus = ['dbus-run-session', '--config-file', str(config), '--']
 
     def run_on_bus(command, *, timeout, capture_output=False):

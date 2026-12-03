@@ -5,14 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { linkShellUi } from "./shell-fixture.mjs"
-
-// qmltestrunner sits under lib64 on Fedora/Omarchy derivatives and lib on Arch.
-function qmlTestRunner() {
-  for (const candidate of [process.env.QMLTESTRUNNER, "/usr/lib64/qt6/bin/qmltestrunner",
-    "/usr/lib/qt6/bin/qmltestrunner"])
-    if (candidate && fs.existsSync(candidate)) return candidate
-  return "qmltestrunner"
-}
+import { qmlTestRunner } from "./qml-runner.mjs"
 
 const source = fs.readFileSync(new URL("../RadioAtlas.qml", import.meta.url), "utf8")
 const card = source.match(/    BorderSurface \{[\s\S]*?(?=      Item \{\n        id: header)/)[0]

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import socket
 import struct
+import shutil
 import subprocess
 import zlib
 import sys
@@ -22,7 +23,11 @@ spec = importlib.util.spec_from_loader(loader.name, loader)
 radio_favicon = importlib.util.module_from_spec(spec)
 loader.exec_module(radio_favicon)
 proxy = radio_favicon.radio_proxy
-QML_RUNNER = "/usr/lib/qt6/bin/qmltestrunner"
+# qmltestrunner lives under lib64 on Fedora/Omarchy derivatives and lib on Arch.
+QML_RUNNER = next((candidate for candidate in ("/usr/lib64/qt6/bin/qmltestrunner",
+                                               "/usr/lib/qt6/bin/qmltestrunner")
+                   if os.path.exists(candidate)),
+                  shutil.which("qmltestrunner") or "qmltestrunner")
 PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000004000000040806000000a9f19e7e0000001249444154789c63f8dfc0f01f1933902e0000504f27e1eb00f8a50000000049454e44ae426082")
 
 
