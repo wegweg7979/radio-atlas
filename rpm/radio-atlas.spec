@@ -84,8 +84,8 @@ install -m 0755 bin/radio-atlas "$appdir/bin/radio-atlas"
 
 # Read-only /usr: the qs.* module links are baked in here rather than made at
 # launch time.
-ln -s %{_datadir}/omarchy/shell/Ui "$appdir/Ui"
-ln -s %{_datadir}/omarchy/shell/Commons "$appdir/Commons"
+ln -s ../omarchy/shell/Ui "$appdir/Ui"
+ln -s ../omarchy/shell/Commons "$appdir/Commons"
 
 # The launcher resolves its own directory, so the command is a one-line door to
 # the installed tree.
@@ -127,7 +127,7 @@ test -L %{buildroot}%{_datadir}/%{name}/Commons
 %{_datadir}/applications/radio-atlas.desktop
 
 %changelog
-* Wed Dec 03 2026 wegweg7979 <diode-crumble-0h@icloud.com> - 0.3.0-1
+* Thu Dec 03 2026 wegweg7979 <diode-crumble-0h@icloud.com> - 0.3.0-1
 - First release as an app: a Quickshell config with its own window instead of a
   bar widget summoning a panel through Omarchy's shell. Closing the window quits,
   relaunching raises the running one, and Hyprland tiles it like any other app.
