@@ -12,11 +12,10 @@ import "RadioModel.js" as RadioModel
 Item {
   id: root
 
-  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
-  property var shell: null
-  property var manifest: null
-
   property bool opened: false
+  // The one window this app owns; the app host reads its state to report what
+  // is actually on screen.
+  property alias window: panel
   property var countries: []
   readonly property var countryNames: {
     try {
@@ -142,7 +141,6 @@ Item {
   property color mapGrid: lightTheme ? "#3f454a" : "#7d8791"
 
   property bool windowFrameReady: false
-  property string pendingOpenPayload: ""
   // Before mapping, panel.screen can still be Quickshell's default screen.
   readonly property var windowScreen: {
     if (panel.backingWindowVisible) return panel.screen
@@ -163,8 +161,6 @@ Item {
   }
   readonly property int preferredWidth: preferredWindowSize.width
   readonly property int preferredHeight: preferredWindowSize.height
-  readonly property string windowPath:
-    decodeURIComponent(Qt.resolvedUrl("radio-window").toString().replace(/^file:\/\//, ""))
   readonly property int cardWidth: panel.width
   readonly property int cardHeight: panel.height
   // Base outer inset (close-button edge spacing) used for every pane edge.
@@ -198,17 +194,13 @@ Item {
       ]
     },
     {
-      title: "MOUSE AND BAR",
+      title: "MOUSE",
       inputWidth: 124,
       controls: [
         { input: "DRAG / FLICK", action: "Spin globe" },
         { input: "GLOBE WHEEL", action: "Zoom" },
         { input: "CLICK SIGNAL", action: "Play station" },
         { input: "CLICK COUNTRY", action: "Browse stations" },
-        { input: "BAR LEFT", action: "Open or close" },
-        { input: "BAR MIDDLE", action: "Tune randomly" },
-        { input: "BAR RIGHT", action: "Stop or resume playback" },
-        { input: "BAR WHEEL", action: "Change volume" },
         { input: "SPEAKER", action: "Choose audio output" }
       ]
     }
@@ -225,16 +217,10 @@ Item {
     Qt.callLater(function() { keyCatcher.forceActiveFocus() })
   }
 
-  function registerWindowSetup() {
-    if (windowSetupProcess.running) return
-    windowSetupProcess.command = [windowPath, String(preferredWidth), String(preferredHeight)]
-    windowSetupProcess.running = true
-  }
-
+  // The app owns its window, so opening it is nothing more than showing it.
   function open(payloadJson) {
-    pendingOpenPayload = payloadJson || "{}"
     Hyprland.refreshMonitors()
-    registerWindowSetup()
+    openWindow(payloadJson || "{}")
   }
 
   function openWindow(payloadJson) {
@@ -259,7 +245,6 @@ Item {
   }
 
   function close() {
-    pendingOpenPayload = ""
     helpVisible = false
     outputMenuOpen = false
     globe.stopKineticRotation(true)
@@ -271,10 +256,11 @@ Item {
     if (worldExpandProcess.running) worldExpandProcess.running = false
   }
 
+  // The window is the app: closing it ends the process instead of hiding a
+  // panel inside Omarchy's shell and leaving an invisible app behind.
   function dismiss() {
     close()
-    if (shell && typeof shell.hide === "function")
-      shell.hide((manifest && manifest.id) || "akshar.radio-atlas")
+    Qt.quit()
   }
 
   function scheduleWindowReveal() {
@@ -284,10 +270,6 @@ Item {
 
   function handleHyprlandEvent(event) {
     var eventName = String(event && event.name || "")
-    if (eventName === "configreloaded") {
-      windowSetupReloadTimer.restart()
-      return
-    }
     if (!opened || eventName !== "openwindow") return
     var parts = []
     try {
@@ -1031,27 +1013,6 @@ Item {
   }
 
   RadioProcess {
-    id: windowSetupProcess
-    command: []
-    onExited: function(exitCode) {
-      if (!root.pendingOpenPayload) return
-      // The helper uses exit 2 when Lua window rules are unavailable.
-      if (exitCode !== 0 && exitCode !== 2) {
-        console.warn("Radio Atlas window setup failed with exit code", exitCode)
-        root.dismiss()
-        return
-      }
-      if (command[1] !== String(root.preferredWidth) || command[2] !== String(root.preferredHeight)) {
-        root.registerWindowSetup()
-        return
-      }
-      var payload = root.pendingOpenPayload
-      root.pendingOpenPayload = ""
-      root.openWindow(payload)
-    }
-  }
-
-  RadioProcess {
     id: statusInitProcess
     command: []
     onExited: function(exitCode) {
@@ -1449,13 +1410,6 @@ Item {
   }
 
   Timer {
-    id: windowSetupReloadTimer
-    interval: 100
-    repeat: false
-    onTriggered: root.registerWindowSetup()
-  }
-
-  Timer {
     id: windowRevealTimer
     interval: 50
     repeat: false
@@ -1472,7 +1426,6 @@ Item {
   }
 
   Component.onCompleted: {
-    registerWindowSetup()
     statusInitProcess.command = [playerPath, "status"]
     statusInitProcess.running = true
   }
@@ -1496,6 +1449,8 @@ Item {
       if (visible) root.scheduleWindowReveal()
       if (!visible && root.opened) root.dismiss()
     }
+    // A close from the compositor (Super+Q, the taskbar) ends the app too.
+    onClosed: root.dismiss()
     onBackingWindowVisibleChanged: root.scheduleWindowReveal()
     onWidthChanged: root.scheduleWindowReveal()
     onHeightChanged: root.scheduleWindowReveal()

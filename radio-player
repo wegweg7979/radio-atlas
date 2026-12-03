@@ -648,8 +648,8 @@ play_station() {
 
   if [[ $uuid =~ ^[0-9A-Fa-f-]{20,}$ ]]; then
     local version user_agent
-    version=$(jq -r '.version' "$script_dir/manifest.json")
-    user_agent="Radio Atlas/$version (https://github.com/AksharP5/omarchy-radio-atlas)"
+    version=$(jq -r '.version' "$script_dir/app.json")
+    user_agent="Radio Atlas/$version (https://github.com/wegweg7979/radio-atlas)"
     setsid timeout --kill-after=1 4 curl --fail --silent --max-time 4 --proto '=https' \
       --user-agent "$user_agent" \
       "https://all.api.radio-browser.info/json/url/$uuid" </dev/null >/dev/null 2>&1 7>&- 8>&- &
