@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Install Radio Atlas for the current user: a launcher on PATH, a desktop entry
+# and the icon, so it shows up in the Omarchy app launcher like any other app.
+# Nothing outside $HOME is touched, so it survives image updates and rebases.
+set -euo pipefail
+
+app_dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+icon_dir=$data_home/icons/hicolor/scalable/apps
+
+mkdir -p "$HOME/.local/bin" "$data_home/applications" "$icon_dir"
+
+ln -sfn "$app_dir/bin/radio-atlas" "$HOME/.local/bin/radio-atlas"
+install -m 644 "$app_dir/assets/radio-atlas.svg" "$icon_dir/radio-atlas.svg"
+install -m 644 "$app_dir/radio-atlas.desktop" "$data_home/applications/radio-atlas.desktop"
+
+update-desktop-database "$data_home/applications" >/dev/null 2>&1 || true
+gtk-update-icon-cache -f -t "$data_home/icons/hicolor" >/dev/null 2>&1 || true
+
+printf 'Installed: %s -> %s\n' "$HOME/.local/bin/radio-atlas" "$app_dir/bin/radio-atlas"
+printf 'Desktop entry: %s\n' "$data_home/applications/radio-atlas.desktop"

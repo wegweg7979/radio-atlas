@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Start Radio Atlas, or bring its window forward when it is already running.
+set -euo pipefail
+
+app_dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
+
+# The app draws itself with the running Omarchy shell's own UI kit (qs.Ui and
+# qs.Commons), and Quickshell resolves the `qs` prefix against the config root.
+# Link the installed shell modules in rather than vendoring them, so the app
+# follows the theme and widgets the desktop actually ships.
+if [[ -n ${OMARCHY_SHELL_DIR:-} ]]; then
+  shell_dir=$OMARCHY_SHELL_DIR
+else
+  shell_dir=${OMARCHY_PATH:-/usr/share/omarchy}/shell
+fi
+for module in Commons Ui; do
+  if [[ ! -e $app_dir/$module ]]; then
+    if [[ ! -e $shell_dir/$module ]]; then
+      echo "radio-atlas: $shell_dir/$module is missing (is Omarchy installed?)" >&2
+      exit 1
+    fi
+    ln -sfn "$shell_dir/$module" "$app_dir/$module"
+  fi
+done
+
+# One window per app: Quickshell reports the running instances of a config path,
+# so a second launch asks the existing window to come forward.
+instance=$(quickshell list --all 2>/dev/null | awk -v path="$app_dir/shell.qml" '
+  /^Instance / { sub(":", "", $2); id = $2 }
+  index($0, "Config path: " path) { print id }
+  ' | head -1) || true
+if [[ -n ${instance:-} ]]; then
+  exec quickshell ipc -i "$instance" call radio-atlas raise
+fi
+
+exec quickshell -p "$app_dir"

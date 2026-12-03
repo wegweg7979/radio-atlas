@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Radio Atlas
+GenericName=Radio player
+Comment=Explore live radio on a rotatable globe
+Exec=radio-atlas
+Icon=radio-atlas
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+Keywords=radio;music;globe;stations;world;
+StartupNotify=true
+StartupWMClass=org.quickshell

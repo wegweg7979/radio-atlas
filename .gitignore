@@ -3,3 +3,6 @@
 *.jsc
 /videos/
 /docs/verification/
+# Linked from the installed Omarchy shell at start-up (bin/radio-atlas).
+/Commons
+/Ui
