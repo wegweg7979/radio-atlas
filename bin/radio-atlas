@@ -6,21 +6,25 @@ app_dir=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 
 # The app draws itself with the running Omarchy shell's own UI kit (qs.Ui and
 # qs.Commons), and Quickshell resolves the `qs` prefix against the config root.
-# Link the installed shell modules in rather than vendoring them, so the app
-# follows the theme and widgets the desktop actually ships.
+# The package installs those links; a git checkout gets them made here, so the
+# app follows the theme and widgets the desktop actually ships either way.
 if [[ -n ${OMARCHY_SHELL_DIR:-} ]]; then
   shell_dir=$OMARCHY_SHELL_DIR
 else
   shell_dir=${OMARCHY_PATH:-/usr/share/omarchy}/shell
 fi
 for module in Commons Ui; do
-  if [[ ! -e $app_dir/$module ]]; then
-    if [[ ! -e $shell_dir/$module ]]; then
-      echo "radio-atlas: $shell_dir/$module is missing (is Omarchy installed?)" >&2
-      exit 1
-    fi
-    ln -sfn "$shell_dir/$module" "$app_dir/$module"
+  [[ -d $app_dir/$module ]] && continue
+  if [[ ! -d $shell_dir/$module ]]; then
+    echo "radio-atlas: $shell_dir/$module is missing (is Omarchy installed?)" >&2
+    exit 1
   fi
+  # /usr is read-only at runtime: an installed copy must already carry the links.
+  if [[ ! -w $app_dir ]]; then
+    echo "radio-atlas: $app_dir/$module is missing from this install" >&2
+    exit 1
+  fi
+  ln -sfn "$shell_dir/$module" "$app_dir/$module"
 done
 
 # One window per app: Quickshell reports the running instances of a config path,
