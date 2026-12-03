@@ -83,14 +83,14 @@ try {
     assert.equal(countryNames[code.toLowerCase()], code)
   }
 
-  const incompletePlugin = path.join(directory, "plugin")
-  fs.mkdirSync(path.join(incompletePlugin, "assets"), { recursive: true })
-  for (const file of ["radio-fetch", "manifest.json"])
-    fs.copyFileSync(path.join(project, file), path.join(incompletePlugin, file))
+  const incompleteApp = path.join(directory, "app")
+  fs.mkdirSync(path.join(incompleteApp, "assets"), { recursive: true })
+  for (const file of ["radio-fetch", "app.json"])
+    fs.copyFileSync(path.join(project, file), path.join(incompleteApp, file))
   for (const lookup of [undefined, "{invalid json"]) {
     if (lookup !== undefined)
-      fs.writeFileSync(path.join(incompletePlugin, "assets/country-search.json"), lookup)
-    const result = spawnSync(path.join(incompletePlugin, "radio-fetch"), ["search", "jazz"], { env, encoding: "utf8" })
+      fs.writeFileSync(path.join(incompleteApp, "assets/country-search.json"), lookup)
+    const result = spawnSync(path.join(incompleteApp, "radio-fetch"), ["search", "jazz"], { env, encoding: "utf8" })
     assert.equal(result.status, 0, result.stderr)
     assert.deepEqual(JSON.parse(result.stdout).map(station => station.uuid).sort(), ["tag", "us"])
     assert.notEqual(result.stderr, "", "Keep lookup failures visible in diagnostics")

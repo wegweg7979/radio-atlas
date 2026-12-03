@@ -355,7 +355,7 @@ end
         root = Path(self.directory.name)
         scripts = root / "scripts"
         scripts.mkdir()
-        for name in ("radio-player", "radio-state", "radio-status.lua", "manifest.json"):
+        for name in ("radio-player", "radio-state", "radio-status.lua", "app.json"):
             shutil.copy2(PROJECT / name, scripts / name)
         # Keep the real CLI and mpv; bypass session networking for the local stream.
         session = scripts / "radio-session"

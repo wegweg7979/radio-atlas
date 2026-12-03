@@ -6,6 +6,14 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { linkShellUi } from "./shell-fixture.mjs"
 
+// qmltestrunner sits under lib64 on Fedora/Omarchy derivatives and lib on Arch.
+function qmlTestRunner() {
+  for (const candidate of [process.env.QMLTESTRUNNER, "/usr/lib64/qt6/bin/qmltestrunner",
+    "/usr/lib/qt6/bin/qmltestrunner"])
+    if (candidate && fs.existsSync(candidate)) return candidate
+  return "qmltestrunner"
+}
+
 const source = fs.readFileSync(new URL("../RadioAtlas.qml", import.meta.url), "utf8")
 const card = source.match(/    BorderSurface \{[\s\S]*?(?=      Item \{\n        id: header)/)[0]
   .replace("BorderSurface {", "Item {")
@@ -30,7 +38,7 @@ const outputMenu = source.match(/          MouseArea \{\n            visible: ro
 assert.ok(outputMenu, "Could not find the production output menu")
 const outputFunctions = source.match(/  function (?:refreshOutputs|toggleOutputMenu|setAudioOutputs)\([\s\S]*?\n  \}/g).join("\n")
 const outputsComplete = source.match(/id: outputsProcess[\s\S]*?onExited: function\(exitCode\) \{([\s\S]*?)\n    \}\n  \}/)[1]
-const localPaths = source.match(/^  readonly property string (?:fetchPath|playerPath|statePath|windowPath):[^\n]*(?:\n    [^\n]+)?/gm)
+const localPaths = source.match(/^  readonly property string (?:fetchPath|playerPath|statePath):[^\n]*(?:\n    [^\n]+)?/gm)
 const countriesPath = source.match(/    path: ([^\n]*countries\.json[^\n]*)/)[1]
 const countryNamesPath = source.match(/    path: ([^\n]*country-search\.json[^\n]*)/)[1]
 const shellDirectory = process.env.OMARCHY_SHELL_DIR || "/usr/share/omarchy/shell"
@@ -51,7 +59,6 @@ try {
     const target = path.join(directory, "Quickshell/Io", name + ".qml")
     fs.writeFileSync(target, fs.readFileSync(target, "utf8").replace(/}\s*$/, property + "\n}"))
   }
-  fs.copyFileSync(new URL("../BarWidget.qml", import.meta.url), path.join(directory, "RadioBar.qml"))
   fs.writeFileSync(path.join(directory, "tst_player_layout.qml"), `
 import QtQuick
 import QtQuick.Window
@@ -130,20 +137,6 @@ TestCase {
     onExited: function(exitCode) { ${outputsComplete} }
   }
 
-  QtObject {
-    id: barHost
-    property bool vertical: false
-    property int barSize: 32
-    property string fontFamily: Style.font.family
-    property color barForeground: "white"
-    property color urgent: "red"
-    property bool foregroundAnimationEnabled: false
-    function showTooltip() {}
-    function hideTooltip() {}
-    function registerClickTarget() {}
-    function unregisterClickTarget() {}
-  }
-  RadioBar { id: barWidget; bar: barHost; visible: false; z: 10 }
 
   Rectangle { anchors.fill: parent; color: root.background }
   ${card}
@@ -161,10 +154,8 @@ TestCase {
     compare(fetchPath, directory + "/radio-fetch")
     compare(playerPath, directory + "/radio-player")
     compare(statePath, directory + "/radio-state")
-    compare(windowPath, directory + "/radio-window")
     compare(countriesPath, directory + "/assets/countries.json")
     compare(countryNamesPath, directory + "/assets/country-search.json")
-    compare(barWidget.playerPath, playerPath)
   }
 
   function test_controlsFit_data() {
@@ -546,15 +537,6 @@ TestCase {
     else verify(searchField.activeFocus)
   }
 
-  function test_barRightClick_data() {
-    return [
-      { tag: "playing", running: true, paused: false, stopped: false, action: "stop" },
-      { tag: "paused", running: true, paused: true, stopped: false, action: "stop" },
-      { tag: "externally-stopped", running: true, paused: false, stopped: true, action: "toggle" },
-      { tag: "player-exited", running: false, paused: false, stopped: false, action: "resume" }
-    ]
-  }
-
   property real initialFontBaseSize: 0
   property bool initialSpacingScaleWithFont: true
 
@@ -571,86 +553,6 @@ TestCase {
     Style.fontBaseSize = initialFontBaseSize
     Style.spacingScaleWithFont = initialSpacingScaleWithFont
     height = 600
-    for (var i = 0; i < barWidget.resources.length; i++) {
-      var resource = barWidget.resources[i]
-      if (resource.command !== undefined) resource.running = false
-    }
-    barWidget.visible = false
-  }
-
-  function test_barRightClick(data) {
-    barWidget.applyPlayerState(JSON.stringify(data))
-    barWidget.visible = true
-    var button = barWidget.children.find(function(item) { return item instanceof WidgetButton })
-    mouseClick(button, button.width / 2, button.height / 2, Qt.RightButton)
-    var process = barWidget.resources.find(function(item) {
-      return item.command && item.command[1] === data.action
-    })
-    verify(process !== undefined, "Right click must dispatch " + data.action)
-    compare(process.running, true)
-  }
-
-  function test_barCancelsPendingResume_data() {
-    return [
-      { tag: "preparing", running: false },
-      { tag: "player-started", running: true }
-    ]
-  }
-
-  function test_barCancelsPendingResume(data) {
-    barWidget.applyPlayerState(JSON.stringify({ running: false }))
-    barWidget.visible = true
-    var button = barWidget.children.find(function(item) { return item instanceof WidgetButton })
-    mouseClick(button, button.width / 2, button.height / 2, Qt.RightButton)
-    var resume = barWidget.resources.find(function(item) {
-      return item.command && item.command[1] === "resume" && item.running
-    })
-    verify(resume !== undefined, "Right click must begin Resume")
-    barWidget.applyPlayerState(JSON.stringify({ running: data.running }))
-    mouseClick(button, button.width / 2, button.height / 2, Qt.RightButton)
-    var stop = barWidget.resources.find(function(item) {
-      return item.command && item.command[1] === "stop" && item.running
-    })
-    verify(stop !== undefined, "A second right click must cancel the pending Resume")
-  }
-
-  function test_barVolumeCompletionKeepsLatestStatus() {
-    var process = barWidget.resources.find(function(item) { return item.submittedVolume !== undefined })
-    process.running = false
-    barWidget.pendingVolume = -1
-    barWidget.applyPlayerState(JSON.stringify({ running: true, volume: 70 }))
-    barWidget.changeVolume(5)
-    compare(process.submittedVolume, 75)
-    barWidget.applyPlayerState(JSON.stringify({ running: true, volume: 80 }))
-    compare(barWidget.reportedVolume, 80)
-    process.running = false
-    process.exited(0, 0)
-    compare(barWidget.pendingVolume, -1)
-    compare(barWidget.playerVolume, 80, "An older command completion must preserve the latest player volume")
-    compare(barWidget.reportedVolume, 80)
-  }
-
-  function test_barWheel_data() {
-    return [
-      { tag: "horizontal-right", x: 120, y: 0, volume: 70 },
-      { tag: "horizontal-left", x: -120, y: 0, volume: 70 },
-      { tag: "volume-up", x: 0, y: 120, volume: 75 },
-      { tag: "volume-down", x: 0, y: -120, volume: 65 }
-    ]
-  }
-
-  function test_barWheel(data) {
-    var process = barWidget.resources.find(function(item) { return item.submittedVolume !== undefined })
-    process.running = false
-    barWidget.pendingVolume = -1
-    barWidget.applyPlayerState(JSON.stringify({ running: true, volume: 70 }))
-    barWidget.visible = true
-    var button = barWidget.children.find(function(item) { return item instanceof WidgetButton })
-    mouseWheel(button, button.width / 2, button.height / 2, data.x, data.y)
-    compare(barWidget.playerVolume, data.volume)
-    compare(process.running, data.y !== 0, "Only vertical scrolling may submit a volume change")
-    if (data.y !== 0) compare(process.command[2], String(data.volume))
-    else compare(barWidget.pendingVolume, -1)
   }
 
   function test_playerState(data) {
@@ -659,17 +561,10 @@ TestCase {
     playerStopped = data.stopped
     streamError = data.error
     lastAction = ""
-    barWidget.applyPlayerState(JSON.stringify({
-      running: true, paused: data.paused, stopped: data.stopped, error: data.error,
-      title: playingStationName, volume: playerVolume
-    }))
     var playButton = transportControls.children[1]
-    var barButton = barWidget.children.find(function(item) { return item instanceof WidgetButton })
     verify(playerStatus.text.indexOf(data.status) >= 0)
     compare(playButton.tooltipText, data.action)
     compare(playButton.iconText, data.icon)
-    compare(barButton.active, data.active)
-    verify(barButton.tooltipText.indexOf(data.tooltip) === 0)
     if (data.stopped) compare(nowPlaying.text, "Nothing playing")
     else compare(nowPlaying.text, playingStationName)
     mouseClick(playButton)
@@ -679,7 +574,7 @@ TestCase {
 `)
   fs.writeFileSync(path.join(directory, "logo.png"), Buffer.from(
     "89504e470d0a1a0a0000000d4948445200000004000000040806000000a9f19e7e0000001249444154789c63f8dfc0f01f1933902e0000504f27e1eb00f8a50000000049454e44ae426082", "hex"))
-  const result = spawnSync("/usr/lib/qt6/bin/qmltestrunner", ["-platform", "offscreen", "-import", directory, "-input", directory], {
+  const result = spawnSync(qmlTestRunner(), ["-platform", "offscreen", "-import", directory, "-input", directory], {
     env: { ...process.env, QT_QUICK_BACKEND: "software",
       QT_NO_XDG_DESKTOP_PORTAL: "1", QT_QPA_PLATFORMTHEME: "" },
     stdio: "inherit",

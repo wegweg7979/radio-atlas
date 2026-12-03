@@ -1,15 +1,16 @@
 # Radio Atlas
 
-**Radio Atlas won the [first-ever Omarchy plugin competition](https://omarchy.org/news/2026/08/the-first-plugin-competition-winners/).**
-See [DHH’s announcement on X](https://x.com/dhh/status/2093443941236388051).
-It’s also featured on the [official Omarchy website](https://omarchy.org/).
+A standalone app fork of [Radio Atlas](https://github.com/AksharP5/omarchy-radio-atlas),
+the Omarchy plugin that won the [first-ever Omarchy plugin
+competition](https://omarchy.org/news/2026/08/the-first-plugin-competition-winners/).
+The globe, player and data plumbing are the plugin's; what changed is where the
+window lives: instead of a bar item that summons a panel through Omarchy's
+shell, this is an application with its own window, launched like any other app.
 
-Explore live radio on a rotatable globe from the Omarchy bar. Click a station
-signal to play it, or click a country to browse its stations. Playback runs in
-`mpv`, with a dedicated MPRIS bridge so `omarchy.media` provides the usual play,
-pause, previous, and next controls.
-
-[View Radio Atlas on the Omarchy Plugin Marketplace](https://omarchyplugins.com/plugin.html?id=akshar.radio-atlas)
+Explore live radio on a rotatable globe. Click a station signal to play it, or
+click a country to browse its stations. Playback runs in `mpv`, with a dedicated
+MPRIS bridge so Omarchy's media widget provides the usual play, pause, previous,
+and next controls.
 
 ![Radio Atlas showing live stations across the globe](preview.png)
 
@@ -24,9 +25,9 @@ pause, previous, and next controls.
 - Cached station logos in the player and desktop media controls, plus click-to-copy track text
 - Instant cached results while full-directory search and country browsing refresh from Radio Browser
 - Random tuning that avoids recent stations, plus favorites and listening history
-- Independent volume slider, mute, and bar-wheel volume control
+- Independent volume slider and mute
 - Audio output picker that routes radio to any PipeWire sink, including AirPlay speakers exposed as RAOP sinks
-- Centered, floating window with normal Omarchy window-manager behavior
+- A normal Hyprland window: tiled like every other app, resizable, closable
 - Window size fits the focused display when opened, including scaled and rotated outputs
 - Automatic dismissal when Omarchy starts its screensaver
 - Keyboard navigation
@@ -36,24 +37,39 @@ pause, previous, and next controls.
 ## Install
 
 ```bash
-omarchy plugin add https://github.com/AksharP5/omarchy-radio-atlas.git --enable
+git clone https://github.com/wegweg7979/radio-atlas.git
+cd radio-atlas
+bin/install
 ```
 
+`bin/install` touches only your home directory: it links `bin/radio-atlas` into
+`~/.local/bin` and installs the desktop entry and icon, so Radio Atlas shows up
+in the app launcher (`Super + Space`) and in `rofi`/`walker` alongside every
+other app. Start it from there, from a terminal, or from a keybinding.
+
+Quickshell runs the window and needs the installed Omarchy shell for its UI kit:
+`qs.Ui` and `qs.Commons` are resolved against the running desktop, so the app
+always looks like the theme you are using. `bin/radio-atlas` links
+`/usr/share/omarchy/shell/{Ui,Commons}` into the checkout on first run; set
+`OMARCHY_SHELL_DIR` to point at a different shell checkout.
+
 Radio Atlas uses `bubblewrap`, `curl`, `iproute2`, `jq`, `mpv`, `python`,
-`python-dbus`, `python-gobject`, `socat`, `coreutils`, and `util-linux`. These
-packages ship with Omarchy, including `python-dbus` through `uwsm`. Radio Atlas
-provides its own MPRIS controls and disables automatic mpv script loading for
-this player instance.
+`python-dbus`, `python-gobject`, `socat`, `coreutils`, `util-linux`, and
+`quickshell`. These packages ship with Omarchy, including `python-dbus` through
+`uwsm`. Radio Atlas provides its own MPRIS controls and disables automatic mpv
+script loading for this player instance.
 Search pasting uses `wl-paste` from `wl-clipboard`. Track copying uses the shell's
 clipboard directly.
 
-## Remove
+## Uninstall
 
-Stop the independent radio player before removing the plugin:
+Stop the independent radio player before uninstalling, then delete the launcher:
 
 ```bash
-~/.config/omarchy/plugins/akshar.radio-atlas/radio-player stop
-omarchy plugin remove akshar.radio-atlas
+./radio-player stop
+rm ~/.local/bin/radio-atlas \
+   ~/.local/share/applications/radio-atlas.desktop \
+   ~/.local/share/icons/hicolor/scalable/apps/radio-atlas.svg
 ```
 
 Favorites, listening history, volume, and the selected audio output remain in
@@ -82,18 +98,17 @@ Favorites, listening history, volume, and the selected audio output remain in
 | `?` | Show or hide controls |
 | Escape | Dismiss the output menu, hide controls, clear search, or close |
 
-On the bar, left click opens Radio Atlas, middle click tunes randomly, right
-click stops its player or resumes the most recently played station when stopped,
-and the mouse wheel adjusts radio volume. Volume changes through system media
-controls are saved for the next player session too. If there is no listening history,
-right click does nothing.
+Volume changes through system media controls are saved for the next player
+session too.
 
-The window fits the focused display's logical size and reserved desktop area
-each time it opens. Large displays retain the full preferred size. Close and
-reopen after moving to a smaller display to fit that output. The controls help
-page scrolls when needed and uses one column in narrow windows.
-If window setup fails, that opening is canceled and the exit code is recorded
-in the shell log. Open Radio Atlas again to retry.
+The window opens on the focused display and fits its logical size and reserved
+desktop area; Hyprland tiles it like any other app, so the tiles it shares the
+workspace with define the final size. Large displays retain the full preferred
+size. The controls help page scrolls when needed and uses one column in narrow
+windows.
+Close the window (`Super + Q`, the close button, or Escape) and the app exits;
+launch it again to reopen. Starting it while a window already exists brings the
+running window forward instead of opening a second atlas.
 
 Stop also cancels pending random tuning, including before playback starts.
 
@@ -115,9 +130,9 @@ stations. A repeated opening clip can come from the station's stream server;
 retrying may play that same clip again. Radio Browser supplies station listings,
 not the audio streams.
 
-If the player or its media-control bridge exits unexpectedly, the bar and panel
-clear their playing status once session cleanup finishes. Select a station to
-start playback again.
+If the player or its media-control bridge exits unexpectedly, the player and
+the window clear their playing status once session cleanup finishes. Select a
+station to start playback again.
 
 For M3U and PLS station playlists, Radio Atlas plays the first stream and keeps
 Next/Previous moving between stations. Empty playlists show a playback failure
@@ -125,10 +140,11 @@ without switching stations.
 The audio player has a hard 1 GiB address-space limit, including remote playlist
 parsing, and cannot produce core dumps. If it exhausts that limit, playback
 stops; select a station to start it again.
-Loading the updated plugin stops any older player that lacks these limits,
-including its media-control bridge. Select a station to resume with the limits.
+Loading an updated copy of the app stops any older player that lacks these
+limits, including its media-control bridge. Select a station to resume with the
+limits.
 
-Panel and bar helper commands have a 60-second overall deadline. Timeout and
+Window and player helper commands have a 60-second overall deadline. Timeout and
 launch failures release pending actions, and cancellation stops their remaining
 child processes. Detached cache refreshes have their own 90-second deadline;
 radio playback remains independent of the window.
@@ -171,12 +187,12 @@ stations or outputs, a stream failure, and Stop also cancel recovery. "System
 default" does not identify the actual output, so it requires manual resume after
 a device-loss pause.
 
-External media-control Stop shows "Stopped" in Radio Atlas and clears the bar's
-playing indicator. It also cancels pending tuning and saved-station playback
-preparation, including when already stopped or a panel Stop is still completing.
-New playback requests after Stop still work. Play or bar right-click resumes the
-stopped station while keeping its queue. Next/Previous plays its neighboring
-station, including after stopping paused playback.
+External media-control Stop shows "Stopped" in Radio Atlas and clears the playing
+indicator. It also cancels pending tuning and saved-station playback preparation,
+including when already stopped or a window Stop is still completing. New playback
+requests after Stop still work. Play resumes the stopped station while keeping its
+queue. Next/Previous plays its neighboring station, including after stopping
+paused playback.
 
 AirPlay speakers appear in this list once PipeWire exposes them as RAOP sinks.
 On Arch Linux, the RAOP modules ship in the optional `pipewire-zeroconf`
@@ -261,7 +277,7 @@ Other fake-IP clients need the equivalent real-address DNS setting.
 
 For random tuning or setups where real-address DNS is impractical, Radio Atlas
 can opt in to IPv4 fake-IP addresses in `198.18.0.0/15`. Stop the player with
-`~/.config/omarchy/plugins/akshar.radio-atlas/radio-player stop`, back up
+`./radio-player stop` from the app folder, back up
 `~/.local/share/radio-atlas/state.json`, and add `"allowFakeIp": true` to its
 top-level object, keeping the other fields. If `XDG_DATA_HOME` is set, the file
 is at `$XDG_DATA_HOME/radio-atlas/state.json`. Start playback again to apply it.
@@ -299,8 +315,9 @@ warnings, and loading saved stations preserves failed update warnings.
 The native QML tests require Qt 6.5 or newer for the globe's drag-event API.
 CI runs them on Ubuntu 26.04 with Qt 6.10.
 Keyboard, pointer, player layout, and zoom control tests use the real Omarchy UI
-components from `/usr/share/omarchy/shell`. Set `OMARCHY_SHELL_DIR` to a checkout's
-`shell` directory to test another version. CI uses a pinned checkout. UI fixtures
+components from `/usr/share/omarchy/shell`, which is also where the app itself
+gets them. Set `OMARCHY_SHELL_DIR` to a checkout's `shell` directory to test
+another version. CI uses a pinned checkout. UI fixtures
 load the real visual components, limit Commons imports to their style dependencies,
 and disable shell processes and theme-file access.
 Headless Qt processes also disable the desktop platform theme and automatic
@@ -311,5 +328,5 @@ that job requires its dependencies and cannot skip the test.
 ```bash
 python3 tests/headless.test.py
 python3 tests/audio-output.test.py --require-dependencies
-qmllint -I /usr/share/omarchy/shell BarWidget.qml Globe.qml RadioAtlas.qml
+qmllint -I /usr/share/omarchy/shell shell.qml Globe.qml RadioAtlas.qml
 ```

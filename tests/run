@@ -16,18 +16,15 @@ assert_no_match() {
   return 1
 }
 
-jq -e '
-  .schemaVersion == 1
-  and .id == "akshar.radio-atlas"
-  and .version == "0.2.0"
-  and (.kinds | index("panel"))
-  and (.kinds | index("bar-widget"))
-  and .keepLoaded == true
-' "$project_dir/manifest.json" >/dev/null
+# The app descriptor replaced the plugin manifest: a version, no plugin kinds.
+jq -e '.version | test("^[0-9]+[.][0-9]+[.][0-9]+$")' "$project_dir/app.json" >/dev/null
+rg -q '^import Quickshell$' "$project_dir/shell.qml"
+rg -q '^  RadioAtlas .' "$project_dir/shell.qml"
+assert_no_match 'manifest[.]json|BarWidget|radio-window' "$project_dir/shell.qml"
 
 bash -n "$project_dir/radio-fetch" "$project_dir/radio-player" \
   "$project_dir/radio-sandbox" "$project_dir/radio-session" "$project_dir/radio-state" \
-  "$project_dir/radio-window" \
+  "$project_dir/bin/radio-atlas" "$project_dir/bin/install" \
   "$project_dir/tests/fixtures/"*
 luac -p "$project_dir/radio-status.lua"
 python3 "$project_dir/tests/mpris.test.py"
@@ -50,7 +47,6 @@ python3 "$project_dir/tests/selection-writes.test.py"
 node "$project_dir/tests/keyboard.test.mjs"
 node "$project_dir/tests/pointer-selection.test.mjs"
 node "$project_dir/tests/player-layout.test.mjs"
-node "$project_dir/tests/window-sizing.test.mjs"
 node "$project_dir/tests/header-layout.test.mjs"
 node "$project_dir/tests/controls-layout.test.mjs"
 node "$project_dir/tests/zoom-controls.test.mjs"
@@ -59,11 +55,15 @@ python3 "$project_dir/tests/proxy.test.py"
 python3 "$project_dir/tests/favicon.test.py"
 python3 "$project_dir/tests/playback.test.py"
 python3 "$project_dir/tests/saved-stations.test.py"
+qmltestrunner=$(command -v qmltestrunner || true)
+for candidate in "$qmltestrunner" /usr/lib64/qt6/bin/qmltestrunner /usr/lib/qt6/bin/qmltestrunner; do
+  [[ -n $candidate && -x $candidate ]] && qmltestrunner=$candidate && break
+done
+[[ -x ${qmltestrunner:-} ]] || { echo "qmltestrunner not found" >&2; exit 1; }
 QT_QUICK_BACKEND=software QT_NO_XDG_DESKTOP_PORTAL=1 QT_QPA_PLATFORMTHEME= \
-  /usr/lib/qt6/bin/qmltestrunner \
+  "$qmltestrunner" \
   -platform offscreen -input "$project_dir/tests/qml"
-assert_no_match 'playerStatusProcess|refreshPlayerStatus' \
-  "$project_dir/BarWidget.qml" "$project_dir/RadioAtlas.qml"
+assert_no_match 'playerStatusProcess|refreshPlayerStatus' "$project_dir/RadioAtlas.qml"
 rg -q 'maximumScale: 24' "$project_dir/Globe.qml"
 rg -q 'searchDebounce.restart()' "$project_dir/RadioAtlas.qml"
 rg -q 'property bool helpVisible: false' "$project_dir/RadioAtlas.qml"
@@ -123,7 +123,6 @@ rg -q 'clockwiseArc' "$project_dir/Globe.qml"
 rg -q 'Accessible.onPressAction' "$project_dir/RadioAtlas.qml"
 rg -q 'state.loaded === true' "$project_dir/RadioAtlas.qml"
 rg -q 'loaded = station_loaded' "$project_dir/radio-status.lua"
-rg -q 'pendingVolume' "$project_dir/BarWidget.qml"
 rg -q 'playingStationUuid === stationRow.modelData.uuid' "$project_dir/RadioAtlas.qml"
 rg -q 'readonly property string playingStationName' "$project_dir/RadioAtlas.qml"
 rg -q 'readonly property string playingTrackTitle' "$project_dir/RadioAtlas.qml"
@@ -179,30 +178,22 @@ sed -n '/function openWindow(payloadJson)/,/^  }/p' "$project_dir/RadioAtlas.qml
 sed -n '/function close()/,/^  }/p' "$project_dir/RadioAtlas.qml" \
   | rg -Fq 'panel.visible = false'
 rg -q '^import Quickshell.Hyprland$' "$project_dir/RadioAtlas.qml"
-sed -n '/function registerWindowSetup/,/^  }/p' "$project_dir/RadioAtlas.qml" \
-  | rg -Fq 'windowSetupProcess.running = true'
 sed -n '/function handleHyprlandEvent/,/^  }/p' "$project_dir/RadioAtlas.qml" \
   | rg -Fq 'event.parse(4)'
-sed -n '/function handleHyprlandEvent/,/^  }/p' "$project_dir/RadioAtlas.qml" \
-  | rg -Fq 'eventName === "configreloaded"'
-sed -n '/function handleHyprlandEvent/,/^  }/p' "$project_dir/RadioAtlas.qml" \
-  | rg -Fq 'windowSetupReloadTimer.restart()'
-sed -n '/id: windowSetupReloadTimer/,/^  }/p' "$project_dir/RadioAtlas.qml" \
-  | rg -Fq 'onTriggered: root.registerWindowSetup()'
 sed -n '/function handleHyprlandEvent/,/^  }/p' "$project_dir/RadioAtlas.qml" \
   | rg -Fq 'org.omarchy.screensaver'
 sed -n '/function handleHyprlandEvent/,/^  }/p' "$project_dir/RadioAtlas.qml" \
   | rg -Fq 'dismiss()'
-assert_no_match 'resizewindowpixel|centerwindow|hl\.dsp\.window\.(float|resize|center|set_prop)' \
+assert_no_match 'resizewindowpixel|centerwindow|hl[.]dsp[.]window[.]' "$project_dir/RadioAtlas.qml"
+# The app owns its window: no host-shell hand-off, no runtime window rule, and
+# closing the window (ours or the compositor's) ends the process.
+assert_no_match 'registerWindowSetup|windowSetupProcess|windowSetupReloadTimer|pendingOpenPayload' \
   "$project_dir/RadioAtlas.qml"
-rg -Fq 'hl.window_rule({' "$project_dir/radio-window"
-rg -Fq 'initial_class = "^org[.]quickshell$"' "$project_dir/radio-window"
-rg -Fq 'initial_title = "^Radio Atlas$"' "$project_dir/radio-window"
-rg -Fq 'float = true' "$project_dir/radio-window"
-rg -Fq 'center = true' "$project_dir/radio-window"
-rg -Fq 'size = { $width, $height }' "$project_dir/radio-window"
-rg -Fq 'no_anim = true' "$project_dir/radio-window"
-rg -Fq 'border_size = 0' "$project_dir/radio-window"
+sed -n '/function dismiss/,/^  }/p' "$project_dir/RadioAtlas.qml" \
+  | rg -Fq 'Qt.quit()'
+rg -q 'onClosed: root.dismiss()' "$project_dir/RadioAtlas.qml"
+rg -q 'title: "Radio Atlas"' "$project_dir/RadioAtlas.qml"
+rg -q 'target: "radio-atlas"' "$project_dir/shell.qml"
 rg -Fq 'HyprlandWindow.opacity: root.windowFrameReady ? 1 : 0' "$project_dir/RadioAtlas.qml"
 sed -n '/function scheduleWindowReveal/,/^  }/p' "$project_dir/RadioAtlas.qml" \
   | rg -Fq 'windowRevealTimer.restart()'
@@ -213,7 +204,6 @@ rg -q 'submittedVolume' "$project_dir/RadioAtlas.qml"
 rg -q 'playPreparing' "$project_dir/RadioAtlas.qml"
 rg -q 'id: stopProcess' "$project_dir/RadioAtlas.qml"
 assert_no_match 'playerAction\("stop"\)' "$project_dir/RadioAtlas.qml"
-rg -Fq 'safeTooltipText(root.playerTitle)' "$project_dir/BarWidget.qml"
 for qml in "$project_dir/RadioAtlas.qml" "$project_dir/Globe.qml"; do
   [[ $(rg -c '^\s*Text \{' "$qml") == $(rg -c 'textFormat: Text\.PlainText' "$qml") ]]
 done
@@ -256,7 +246,7 @@ sed -n '/function toggleFavorite/,/^  }/p' "$project_dir/RadioAtlas.qml" \
 sed -n '/function startNextFavorite/,/^  }/p' "$project_dir/RadioAtlas.qml" \
   | rg -Fq 'writeSelection(favoriteSelectionFile, favoriteSelectionPath, request.rows)'
 rg -Fq 'favorite-selection.json' "$project_dir/radio-state"
-rg -q 'statusReady' "$project_dir/RadioAtlas.qml" "$project_dir/BarWidget.qml"
+rg -q 'statusReady' "$project_dir/RadioAtlas.qml"
 rg -Fq -- '--demuxer-max-bytes=8MiB' "$project_dir/radio-player"
 rg -Fq 'max-children=32' "$project_dir/radio-sandbox"
 rg -q 'MAX_ACTIVE_CONNECTIONS = 32' "$project_dir/radio-proxy"
